@@ -49,3 +49,5 @@ select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(
 .att { padding: 8px 10px; border-radius: 8px; font-size: 13px; } .att.blocked { background: var(--green-soft); } .att.leak { background: var(--red-soft); }
 code { background: #f3ebe4; padding: 1px 5px; border-radius: 5px; }
 footer { margin-top: 36px; text-align: center; }
+textarea { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); resize: vertical; color: var(--ink); background: #fff; }
+.reply p { margin: 0 0 8px; white-space: pre-wrap; font-size: 14px; } .reply .att { margin-top: 6px; }

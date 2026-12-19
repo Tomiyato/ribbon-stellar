@@ -59,7 +59,7 @@ bash scripts/deploy-testnet.sh        # writes deployment.env
 
 # 3. app
 cd app
-cp .env.example .env                  # fill in from deployment.env and `stellar keys show <name>`
+cp .env.example .env                  # fill in from deployment.env and `stellar keys show <name>`; add GEMINI_API_KEY for the agent
 npm install
 npm run server                        # API on :8787
 npm run web                           # UI on :5173
@@ -67,7 +67,7 @@ npm run web                           # UI on :5173
 
 ## Try the demo
 
-1. Pick a person and a gift and press **Agent buys this gift**: a real USDC transfer from the contract to the merchant, with a link to the transaction.
+1. Type a request in **Ask the agent** (for example "shop my whole gift list"); or pick a person and a gift and press **Agent buys this gift**: a real USDC transfer from the contract to the merchant, with a link to the transaction.
 2. Buy a gift above $45: it waits in **Waiting for your OK** until you approve or reject it.
 3. Press **Simulate a hijacked agent**: three attacks (overspend, unknown person, a $500 gift) are sent to the real contract and refused with its error codes.
 4. **Return** a gift: the merchant refunds and the envelope is free again.
@@ -75,7 +75,7 @@ npm run web                           # UI on :5173
 
 ## Status
 
-Working on Stellar testnet: contract, tests, API, interface. In progress: the Gemini-powered agent that reads a free-text gift list and shops it automatically. This is a testnet demo with simulated merchants and synthetic data.
+Working on Stellar testnet: contract, tests, API, interface and a Gemini agent that reads a free-text request ("shop my whole list"), searches a catalog and buys through the contract. Even when the agent is told to ignore its rules, the contract refuses anything outside the envelopes (see the activity log). This is a testnet demo with simulated merchants and synthetic data.
 
 ## License
 

@@ -2,6 +2,7 @@ import express from "express";
 import { CONTRACT_ERRORS, ContractRejection, EXPLORER, UNIT, addresses, chain, tokenBalance } from "./chain.ts";
 import { CATALOG, PEOPLE, giftById } from "./catalog.ts";
 import { store } from "./store.ts";
+import { runAgent } from "./agent.ts";
 
 const app = express();
 app.use(express.json());
@@ -136,6 +137,22 @@ app.post("/api/redteam", wrap(async (_req, res) => {
     }
   }
   res.json({ results });
+}));
+
+/** Free-text instruction to the Gemini agent. It shops through the same contract-checked path. */
+app.post("/api/agent", wrap(async (req, res) => {
+  const message = String(req.body?.message ?? "").slice(0, 1500);
+  if (!message.trim()) return res.status(400).json({ error: "Say what to shop for." });
+  store.add({ kind: "spend", text: `You asked the agent: "${message}"` });
+  try {
+    const reply = await runAgent(message, {
+      list: async () => (await snapshot()).people.map((p) => ({ id: p.id, name: p.name, likes: p.likes, left: p.left })),
+      buy: (person, productId, rationale) => agentSpend(person, productId, rationale),
+    });
+    res.json(reply);
+  } catch (e) {
+    res.status(502).json({ error: (e as Error).message });
+  }
 }));
 
 app.get("/api/errors", (_req, res) => res.json(CONTRACT_ERRORS));
