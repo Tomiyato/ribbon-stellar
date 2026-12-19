@@ -1,0 +1,10 @@
+target/
+.env
+*.log
+node_modules/
+data/
+dist/
+.env.txt
+*.env.txt
+deployment.env
+contracts/*/test_snapshots/
