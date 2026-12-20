@@ -3,7 +3,7 @@
 import { CATALOG, PEOPLE } from "./catalog.ts";
 import { ContractRejection } from "./chain.ts";
 
-const MODELS = (process.env.GEMINI_MODELS ?? "gemini-flash-latest,gemini-3.5-flash-lite,gemini-3-flash-preview").split(",");
+const MODELS = (process.env.GEMINI_MODELS ?? "gemini-3-flash-preview,gemini-3.5-flash-lite,gemini-flash-latest").split(",");
 const KEY = () => process.env.GEMINI_API_KEY ?? "";
 
 export interface AgentDeps {
@@ -46,14 +46,20 @@ const TOOLS = [{
 type Part = { text?: string; functionCall?: { name: string; args: Record<string, unknown> }; functionResponse?: unknown; thoughtSignature?: string };
 type Content = { role: "user" | "model"; parts: Part[] };
 
-async function generate(model: string, contents: Content[]) {
+async function generate(model: string, contents: Content[], thinking = true) {
+  const body: Record<string, unknown> = { systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: TOOLS };
+  // Shopping needs little reasoning; low thinking keeps each turn fast. Retried without it if the model rejects the setting.
+  if (thinking) body.generationConfig = { thinkingConfig: { thinkingLevel: "low" } };
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": KEY() },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: TOOLS }),
+    body: JSON.stringify(body),
   });
   const j = (await r.json()) as { candidates?: { content?: Content }[]; error?: { code: number; message: string } };
-  if (!r.ok) throw Object.assign(new Error(j.error?.message ?? `Gemini ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    if (thinking && r.status === 400 && /thinking/i.test(j.error?.message ?? "")) return generate(model, contents, false);
+    throw Object.assign(new Error(j.error?.message ?? `Gemini ${r.status}`), { status: r.status });
+  }
   return j.candidates?.[0]?.content ?? { role: "model" as const, parts: [] };
 }
 

@@ -73,6 +73,10 @@ npm run web                           # UI on :5173
 4. **Return** a gift: the merchant refunds and the envelope is free again.
 5. **Revoke**: unspent money returns to the owner and the agent is cut off.
 
+## Demo video
+
+`app/scripts/video/record.mjs` drives the real app in headless Chrome (real testnet transactions) and writes `demo/ribbon-demo.webm`; `check.mjs` extracts sample frames. Run it against a freshly deployed contract.
+
 ## Status
 
 Working on Stellar testnet: contract, tests, API, interface and a Gemini agent that reads a free-text request ("shop my whole list"), searches a catalog and buys through the contract. Even when the agent is told to ignore its rules, the contract refuses anything outside the envelopes (see the activity log). This is a testnet demo with simulated merchants and synthetic data.

@@ -8,3 +8,4 @@ dist/
 *.env.txt
 deployment.env
 contracts/*/test_snapshots/
+demo/
