@@ -48,7 +48,7 @@ export function App() {
 
   if (!s) return <main className="wrap"><p className="muted">Loading from Stellar testnet…</p></main>;
   const revoked = s.config.status !== "Active";
-  const waiting = s.purchases.filter((p) => p.status === "Pending");
+  const waiting = revoked ? [] : s.purchases.filter((p) => p.status === "Pending");
   const total = s.people.reduce((a, p) => a + p.limit, 0);
   const spent = s.people.reduce((a, p) => a + p.paid, 0);
   const g = catalog.find((x) => x.id === gift);
@@ -70,7 +70,7 @@ export function App() {
       <section className="stats">
         <Stat label="Held by the contract" value={money(s.balances.contract)} />
         <Stat label="Spent on gifts" value={`${money(spent)} of ${money(total)}`} />
-        <Stat label="Ask me first above" value={money(s.config.askOver)} />
+        <Stat label="Ask me first above, per person" value={money(s.config.askOver)} />
         <Stat label="Paid to merchants" value={money(s.balances.shop)} />
       </section>
 
@@ -104,7 +104,7 @@ export function App() {
             {waiting.map((p) => (
               <article className="card ask" key={p.id}>
                 <div><strong>{p.title}</strong> for {p.personName} · {money(p.amount)}
-                  <div className="muted small">Above your {money(s.config.askOver)} limit, so the contract holds the money until you decide.</div></div>
+                  <div className="muted small">This takes {p.personName} past your {money(s.config.askOver)} limit, so the contract holds the money until you decide.</div></div>
                 <div className="btns">
                   <button disabled={!!busy || revoked} onClick={() => run(`a${p.id}`, () => api(`/api/purchases/${p.id}/approve`, {}), `Approved ${p.title}.`)}>Approve {money(p.amount)}</button>
                   <button className="ghost" disabled={!!busy} onClick={() => run(`r${p.id}`, () => api(`/api/purchases/${p.id}/reject`, {}), `Rejected ${p.title}; the money is free again.`)}>Reject</button>
@@ -184,7 +184,7 @@ export function App() {
 
           <h2>Break it</h2>
           <div className="card panel red">
-            <p className="muted small">Replay what a fully hijacked agent would try: overspend, unknown people, ignoring limits. Each attempt goes to the real contract.</p>
+            <p className="muted small">Replay what a fully hijacked agent would try: overspend, unknown people, ignoring limits, paying itself. Each attempt goes to the real contract.</p>
             <button className="danger" disabled={!!busy} onClick={async () => {
               setBusy("red"); setNote(null); setAttempts(null);
               try { setAttempts((await api<{ results: Attempt[] }>("/api/redteam", {})).results); } catch (e) { setNote({ kind: "err", text: (e as Error).message }); }

@@ -38,6 +38,7 @@ fn setup<'a>() -> Fx<'a> {
     let id = env.register(RibbonContract, ());
     let c = RibbonContractClient::new(&env, &id);
     c.init(&owner, &agent, &token_addr, &(45 * USD), &10_000);
+    c.add_merchant(&shop);
     c.add_person(&symbol_short!("mom"), &(60 * USD));
     c.add_person(&symbol_short!("dad"), &(50 * USD));
     let tok = TokenClient::new(&env, &token_addr);
@@ -178,6 +179,51 @@ fn only_the_agent_may_spend_and_only_the_owner_may_approve() {
     let id = f.c.spend(&symbol_short!("mom"), &f.shop, &(50 * USD), &pid(&f.env, 2));
     f.c.approve(&id);
     assert_eq!(f.env.auths().last().unwrap().0, f.owner);
+}
+
+#[test]
+fn hijacked_agent_cannot_pay_itself() {
+    let f = setup();
+    let r = f.c.try_spend(&symbol_short!("mom"), &f.agent, &(30 * USD), &pid(&f.env, 1));
+    assert_eq!(r, Err(Ok(Error::UnknownMerchant)));
+    assert_eq!(f.tok.balance(&f.agent), 0);
+    assert_eq!(f.tok.balance(&f.c.address), 110 * USD);
+}
+
+#[test]
+fn splitting_a_big_payment_still_needs_the_owner() {
+    // 44 + 16 USD: each is under the 45 USD threshold, together they are not.
+    let f = setup();
+    let a = f.c.spend(&symbol_short!("mom"), &f.shop, &(44 * USD), &pid(&f.env, 1));
+    let b = f.c.spend(&symbol_short!("mom"), &f.shop, &(16 * USD), &pid(&f.env, 2));
+    assert_eq!(f.c.get_purchase(&a).status, PurchaseStatus::Paid);
+    assert_eq!(f.c.get_purchase(&b).status, PurchaseStatus::Pending);
+    assert_eq!(f.tok.balance(&f.shop), 1_044 * USD);
+}
+
+#[test]
+fn removed_merchant_gets_nothing_even_for_waiting_gifts() {
+    let f = setup();
+    let id = f.c.spend(&symbol_short!("mom"), &f.shop, &(50 * USD), &pid(&f.env, 1));
+    f.c.remove_merchant(&f.shop);
+    assert!(!f.c.is_merchant(&f.shop));
+    assert_eq!(f.c.try_approve(&id), Err(Ok(Error::UnknownMerchant)));
+    let r = f.c.try_spend(&symbol_short!("dad"), &f.shop, &USD, &pid(&f.env, 2));
+    assert_eq!(r, Err(Ok(Error::UnknownMerchant)));
+    f.c.reject(&id); // the owner can still release the money
+    assert_eq!(f.c.get_envelope(&symbol_short!("mom")).reserved, 0);
+}
+
+#[test]
+fn only_the_owner_may_change_merchants() {
+    let f = setup();
+    let other = Address::generate(&f.env);
+    f.c.add_merchant(&other);
+    assert_eq!(f.env.auths().last().unwrap().0, f.owner);
+    f.c.remove_merchant(&other);
+    assert_eq!(f.env.auths().last().unwrap().0, f.owner);
+    f.env.set_auths(&[]); // nobody signs
+    assert!(f.c.try_add_merchant(&other).is_err());
 }
 
 #[test]

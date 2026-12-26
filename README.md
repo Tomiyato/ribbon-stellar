@@ -19,13 +19,28 @@ AI agents that pay need limits that do not depend on the model behaving. Today t
 | Money is split into one envelope per person, funded up front | `add_person` moves the envelope into the contract |
 | The agent may only propose gifts, never move money freely | `spend` requires the agent's auth and pays only inside an envelope |
 | A gift cannot exceed that person's envelope (including money waiting for approval) | `OverEnvelope` |
+| Money can only go to merchants the owner allowed, so a hijacked agent cannot pay itself | `add_merchant`, `remove_merchant`, `UnknownMerchant` |
 | Gifts to people not on the list are refused | `UnknownPerson` |
 | The same product cannot be bought twice for the list | `DuplicateGift` |
-| Gifts above the "ask me first" amount wait for the owner | `spend` reserves, `approve` or `reject` decides |
+| Once a person's gifts add up to more than the "ask me first" amount, the next one waits for the owner, so splitting a payment does not help | `spend` reserves, `approve` or `reject` decides |
 | Returned gifts free the envelope again | `refund` (signed by the merchant) |
 | The agent loses all power after expiry or revoke, unspent money returns to the owner | `Expired`, `NotActive`, `revoke` |
 
-14 unit tests cover these rules, including a "hijacked agent" scenario (`cargo test`).
+18 unit tests cover these rules, including "hijacked agent" scenarios (draining envelopes, paying itself, splitting a payment) (`cargo test`).
+
+## On testnet
+
+Live contract: [`CCVO7WMFUH5X36TLRL3YUOWB7BRFKGS3M472SK4TPWILBCT4MWVSHTTD`](https://stellar.expert/explorer/testnet/contract/CCVO7WMFUH5X36TLRL3YUOWB7BRFKGS3M472SK4TPWILBCT4MWVSHTTD)
+
+| What happened | Transaction |
+|---|---|
+| Agent buys a $29 gift for Dad, paid at once | [`4eb6d673…`](https://stellar.expert/explorer/testnet/tx/4eb6d6739fdcaa8368c70f397642a83a372b50e637574c2fbe30ffdaa815e3b0) |
+| Agent proposes a second gift, $18: Dad's total passes $45, so the money is only reserved | [`0ad1506f…`](https://stellar.expert/explorer/testnet/tx/0ad1506f0c1b339f0fd1cee0021f4cb6cff30debb53356e6c742e179ffc128a9) |
+| Owner approves it and the merchant is paid | [`f25bf1c5…`](https://stellar.expert/explorer/testnet/tx/f25bf1c5876e712d169b76ff37c20ee8e67d64858f46b9bb0a6fe40bdb6311b5) |
+| Agent buys a $26 gift for Sam | [`77ac702b…`](https://stellar.expert/explorer/testnet/tx/77ac702bc9423aab0f2055ffb9745b41b4b57bbe54cabcee718d023f7710d9f8) |
+| Merchant refunds it and Sam's envelope is free again | [`6aaef9de…`](https://stellar.expert/explorer/testnet/tx/6aaef9ded1ca2ab2d4d864bfa6e3dac0a43be2b69a331c35d16c06e06dfde46e) |
+
+Refused attacks have no transaction hash: the contract already rejects them when the call is simulated, so nothing is submitted.
 
 ## Architecture
 
@@ -39,7 +54,7 @@ Browser (React)  ──►  Node API (Express)  ──►  Soroban RPC  ──�
 * `contracts/ribbon`: the Soroban contract and its tests.
 * `app/server`: `chain.ts` (stellar-sdk layer: simulate, sign, submit, decode contract errors), a small gift catalog and the HTTP API.
 * `app/web`: the interface. Envelopes, gift ledger with explorer links, approval queue, activity log, **Simulate a hijacked agent**, **Revoke**.
-* `scripts/deploy-testnet.sh`: creates test USDC, deploys the contract and funds five envelopes.
+* `scripts/deploy-testnet.sh`: creates test USDC, deploys the contract, allows the demo merchant and funds five envelopes.
 
 In this demo the server holds the owner, agent and merchant testnet keys so one page can show the whole flow. In production the owner would sign `approve`, `reject` and `revoke` from a wallet, and only the agent key would live on the server.
 
@@ -68,8 +83,8 @@ npm run web                           # UI on :5173
 ## Try the demo
 
 1. Type a request in **Ask the agent** (for example "shop my whole gift list"); or pick a person and a gift and press **Agent buys this gift**: a real USDC transfer from the contract to the merchant, with a link to the transaction.
-2. Buy a gift above $45: it waits in **Waiting for your OK** until you approve or reject it.
-3. Press **Simulate a hijacked agent**: three attacks (overspend, unknown person, a $500 gift) are sent to the real contract and refused with its error codes.
+2. Take one person's gifts above $45 in total: that gift waits in **Waiting for your OK** until you approve or reject it.
+3. Press **Simulate a hijacked agent**: four attacks (overspend, unknown person, a $500 gift, a payment to the agent's own address) are sent to the real contract and refused with its error codes.
 4. **Return** a gift: the merchant refunds and the envelope is free again.
 5. **Revoke**: unspent money returns to the owner and the agent is cut off.
 

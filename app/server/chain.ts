@@ -56,6 +56,7 @@ export const CONTRACT_ERRORS: Record<number, { name: string; text: string }> = {
   10: { name: "UnknownPurchase", text: "No such purchase." },
   11: { name: "WrongStatus", text: "The purchase is not in the right state for this action." },
   12: { name: "InvalidExpiry", text: "Invalid expiry or threshold." },
+  13: { name: "UnknownMerchant", text: "That address is not a merchant the owner allowed." },
 };
 
 export class ContractRejection extends Error {
@@ -138,8 +139,8 @@ export const chain = {
   purchase: (id: number) => read<Purchase>("get_purchase", [u32(id)]),
   purchaseCount: () => read<number>("purchase_count"),
 
-  spend: (person: string, amount: bigint, productId: string) =>
-    write("agent", "spend", [sym(person), addr(addresses.shop), i128(amount), bytes32(productHash(productId))]),
+  spend: (person: string, amount: bigint, productId: string, payTo = addresses.shop) =>
+    write("agent", "spend", [sym(person), addr(payTo), i128(amount), bytes32(productHash(productId))]),
   approve: (id: number) => write("owner", "approve", [u32(id)]),
   reject: (id: number) => write("owner", "reject", [u32(id)]),
   refund: (id: number) => write("shop", "refund", [u32(id)]),

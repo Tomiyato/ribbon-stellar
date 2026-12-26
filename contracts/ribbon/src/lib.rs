@@ -3,8 +3,8 @@
 //!
 //! The owner funds the contract with a token (USDC on Stellar) and splits the money into
 //! envelopes, one per person on a gift list. A separate `agent` key may only call `spend`.
-//! The contract itself refuses anything outside the envelopes, so a hijacked or buggy agent,
-//! or a compromised server, cannot move more than the owner allowed.
+//! The contract itself refuses anything outside the envelopes and pays only merchants the owner
+//! allowed, so a hijacked or buggy agent cannot overspend or send the money to itself.
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN, Env,
@@ -31,6 +31,7 @@ pub enum Error {
     UnknownPurchase = 10,
     WrongStatus = 11,
     InvalidExpiry = 12,
+    UnknownMerchant = 13,
 }
 
 #[contracttype]
@@ -46,7 +47,8 @@ pub struct Config {
     pub owner: Address,
     pub agent: Address,
     pub token: Address,
-    /// A gift priced strictly above this waits for the owner's yes (in token base units).
+    /// Once a person's gifts add up to more than this, the next one waits for the owner's yes
+    /// (in token base units). Counting the total stops an agent from splitting one big payment.
     pub ask_over: i128,
     /// Unix time after which the agent has no spending power.
     pub expires_at: u64,
@@ -88,6 +90,13 @@ pub struct PersonAdded {
     #[topic]
     pub person: Symbol,
     pub limit: i128,
+}
+
+#[contractevent]
+pub struct MerchantSet {
+    #[topic]
+    pub merchant: Address,
+    pub allowed: bool,
 }
 
 #[contractevent]
@@ -133,6 +142,7 @@ enum Key {
     Envelope(Symbol),
     Purchase(u32),
     Product(BytesN<32>),
+    Merchant(Address),
 }
 
 fn config(env: &Env) -> Result<Config, Error> {
@@ -171,6 +181,14 @@ fn set_product_taken(env: &Env, product: &BytesN<32>, taken: bool) {
         env.storage().persistent().extend_ttl(&k, BUMP_THRESHOLD, BUMP_TO);
     } else {
         env.storage().persistent().remove(&k);
+    }
+}
+
+fn require_merchant(env: &Env, merchant: &Address) -> Result<(), Error> {
+    if env.storage().persistent().has(&Key::Merchant(merchant.clone())) {
+        Ok(())
+    } else {
+        Err(Error::UnknownMerchant)
     }
 }
 
@@ -241,8 +259,27 @@ impl RibbonContract {
         Ok(())
     }
 
+    /// Owner allows a merchant to be paid. The agent cannot pay any other address.
+    pub fn add_merchant(env: Env, merchant: Address) -> Result<(), Error> {
+        config(&env)?.owner.require_auth();
+        let k = Key::Merchant(merchant.clone());
+        env.storage().persistent().set(&k, &true);
+        env.storage().persistent().extend_ttl(&k, BUMP_THRESHOLD, BUMP_TO);
+        MerchantSet { merchant, allowed: true }.publish(&env);
+        Ok(())
+    }
+
+    /// Owner stops all further payments to a merchant, including gifts still waiting for approval.
+    pub fn remove_merchant(env: Env, merchant: Address) -> Result<(), Error> {
+        config(&env)?.owner.require_auth();
+        require_merchant(&env, &merchant)?;
+        env.storage().persistent().remove(&Key::Merchant(merchant.clone()));
+        MerchantSet { merchant, allowed: false }.publish(&env);
+        Ok(())
+    }
+
     /// The agent proposes a gift. Returns the purchase id.
-    /// Gifts over `ask_over` are only reserved and wait for `approve`.
+    /// A gift that takes the person's total over `ask_over` is only reserved and waits for `approve`.
     pub fn spend(
         env: Env,
         person: Symbol,
@@ -256,11 +293,13 @@ impl RibbonContract {
         if amount <= 0 {
             return Err(Error::InvalidAmount);
         }
+        require_merchant(&env, &merchant)?;
         let mut e = envelope(&env, &person)?;
         if env.storage().persistent().has(&Key::Product(product.clone())) {
             return Err(Error::DuplicateGift);
         }
-        if e.paid + e.reserved + amount > e.limit {
+        let total = e.paid + e.reserved + amount;
+        if total > e.limit {
             return Err(Error::OverEnvelope);
         }
 
@@ -268,7 +307,7 @@ impl RibbonContract {
         env.storage().instance().set(&Key::Count, &id);
         set_product_taken(&env, &product, true);
 
-        let status = if amount > c.ask_over {
+        let status = if total > c.ask_over {
             e.reserved += amount;
             PurchaseStatus::Pending
         } else {
@@ -291,6 +330,7 @@ impl RibbonContract {
         if p.status != PurchaseStatus::Pending {
             return Err(Error::WrongStatus);
         }
+        require_merchant(&env, &p.merchant)?;
         let mut e = envelope(&env, &p.person)?;
         e.reserved -= p.amount;
         e.paid += p.amount;
@@ -382,6 +422,10 @@ impl RibbonContract {
 
     pub fn get_people(env: Env) -> Vec<Symbol> {
         people(&env)
+    }
+
+    pub fn is_merchant(env: Env, merchant: Address) -> bool {
+        require_merchant(&env, &merchant).is_ok()
     }
 
     pub fn purchase_count(env: Env) -> u32 {

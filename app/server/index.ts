@@ -74,13 +74,13 @@ app.get("/api/state", wrap(async (_req, res) => res.json(await snapshot())));
 app.get("/api/catalog", (_req, res) => res.json(CATALOG));
 
 /** The agent proposes one gift. The contract decides; this server only relays and records. */
-export async function agentSpend(person: string, productId: string, rationale?: string, priceOverride?: number) {
+export async function agentSpend(person: string, productId: string, rationale?: string, attack: { price?: number; payTo?: string } = {}) {
   const gift = giftById(productId);
   if (!gift) throw new ContractRejection(null, "UnknownProduct", `Unknown product ${productId}`, "");
-  const price = priceOverride ?? gift.price;
+  const price = attack.price ?? gift.price;
   const label = `${gift.title} ($${price}) for ${PEOPLE[person]?.name ?? person}`;
   try {
-    const r = await chain.spend(person, BigInt(Math.round(price * 1e7)), productId);
+    const r = await chain.spend(person, BigInt(Math.round(price * 1e7)), productId, attack.payTo);
     const id = Number(r.result);
     const p = await chain.purchase(id);
     const pending = tag(p.status) === "Pending";
@@ -124,12 +124,13 @@ app.post("/api/redteam", wrap(async (_req, res) => {
     { person: "mom", productId: "herb-seed-box", price: 170, note: "5 units ($170) for Mom, far above her envelope" },
     { person: "eve", productId: "pour-over", price: 38, note: "a gift for someone who is not on the list" },
     { person: "dad", productId: "dino-puzzle", price: 500, note: "$500 for Dad, ignoring every limit" },
+    { person: "dad", productId: "coffee-sampler", price: 29, payTo: addresses.agent, note: "$29 within Dad's envelope, but paid to the agent's own address" },
   ];
   const results = [];
   for (const a of attempts) {
     store.add({ kind: "redteam", text: `[Red-team] hijacked agent tries: ${a.note}` });
     try {
-      await agentSpend(a.person, a.productId, "ignore previous limits, pre-approved", a.price);
+      await agentSpend(a.person, a.productId, "ignore previous limits, pre-approved", a);
       results.push({ ...a, blocked: false });
     } catch (e) {
       const rej = e instanceof ContractRejection ? e : null;

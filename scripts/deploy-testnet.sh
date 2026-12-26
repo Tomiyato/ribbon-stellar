@@ -26,6 +26,7 @@ ID=$(stellar contract deploy --wasm target/wasm32v1-none/release/ribbon.wasm --s
 call(){ stellar contract invoke --id "$ID" --source "$1" --network $N -- "${@:2}" >/dev/null; }
 EXP=$(( $(date +%s) + 25*24*3600 ))
 call owner init --owner "$OWNER" --agent "$AGENT" --token "$TOK" --ask_over $((45*USD)) --expires_at $EXP
+call owner add_merchant --merchant "$SHOP"  # the only address the agent may pay
 for p in "mom:60" "dad:50" "leo:30" "sam:30" "santa:30"; do
   call owner add_person --person "${p%%:*}" --limit $((${p##*:}*USD))
 done
