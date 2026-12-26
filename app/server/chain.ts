@@ -24,7 +24,7 @@ export const UNIT = 10_000_000n; // 7 decimals, like USDC on Stellar
 
 function must(name: string): string {
   const v = process.env[name];
-  if (!v) throw new Error(`Missing env ${name} (run scripts/deploy-testnet.sh and copy app/.env.example)`);
+  if (!v) throw new Error(`Missing env ${name} (run 'npm start' in the project root)`);
   return v;
 }
 

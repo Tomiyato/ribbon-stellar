@@ -10,6 +10,11 @@ Built for **Stellar Hacks: Full Orbit**. All code in this repository was written
 
 AI agents that pay need limits that do not depend on the model behaving. Today those limits usually live in application code, which is exactly what an attacker targets. On Stellar the limit is part of the account itself: the agent's key has no authority beyond what the contract allows.
 
+## Who it is for
+
+* **People who want an AI agent to shop for them** but will not hand it a card or a wallet: families with a gift list, or anyone with a fixed budget per person.
+* **Developers building agents that pay**: the same contract pattern works for any budget split into limits, such as team purchases or travel.
+
 ## What the contract enforces
 
 `contracts/ribbon` (Rust, Soroban):
@@ -54,35 +59,51 @@ Browser (React)  ──►  Node API (Express)  ──►  Soroban RPC  ──�
 * `contracts/ribbon`: the Soroban contract and its tests.
 * `app/server`: `chain.ts` (stellar-sdk layer: simulate, sign, submit, decode contract errors), a small gift catalog and the HTTP API.
 * `app/web`: the interface. Envelopes, gift ledger with explorer links, approval queue, activity log, **Simulate a hijacked agent**, **Revoke**.
-* `scripts/deploy-testnet.sh`: creates test USDC, deploys the contract, allows the demo merchant and funds five envelopes.
+* `start.mjs` and `app/scripts/setup.mjs`: the one-command demo. Creates test USDC, deploys the contract, allows the demo merchant and funds five envelopes.
 
 In this demo the server holds the owner, agent and merchant testnet keys so one page can show the whole flow. In production the owner would sign `approve`, `reject` and `revoke` from a wallet, and only the agent key would live on the server.
 
-## Run it
+## How to run
 
-Needs Rust, the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) (30+), and Node 22+.
+You need [Node.js](https://nodejs.org) 22.12 or newer and an internet connection. No Rust, no Stellar CLI, no wallet, no accounts to create.
 
 ```bash
-# 1. contract tests
-cargo test
-
-# 2. testnet identities and a fresh demo deployment
-stellar keys generate owner --network testnet --fund
-stellar keys generate agent --network testnet --fund
-stellar keys generate shop  --network testnet --fund
-bash scripts/deploy-testnet.sh        # writes deployment.env
-
-# 3. app
-cd app
-cp .env.example .env                  # fill in from deployment.env and `stellar keys show <name>`; add GEMINI_API_KEY for the agent
-npm install
-npm run server                        # API on :8787
-npm run web                           # UI on :5173
+git clone https://github.com/Tomiyato/ribbon-stellar.git
+cd ribbon-stellar
+npm start
 ```
+
+Then open **http://localhost:5173**. The first start takes about a minute and a half: it installs the app, creates and funds testnet accounts, issues test USDC, deploys your own copy of the contract with five envelopes, and saves everything to `app/.env`. Later starts reuse it.
+
+| Command | What it does |
+|---|---|
+| `npm start` | Set up if needed, then run the API (:8787) and the interface (:5173) |
+| `npm run fresh` | The same with new keys and a new contract, for example after **Revoke** (the old `app/.env` is backed up) |
+
+**Environment variables.** All are filled in for you except the optional Gemini key.
+
+| Variable | Where | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | `app/.env`, optional | Turns on the **Ask the agent** chat ([get a key](https://aistudio.google.com/apikey)); restart after adding it. Without it every other part works, including the hijacked-agent attacks |
+| `RIBBON_CONTRACT`, `USDC_TOKEN` | `app/.env` | Your demo contract and its test USDC |
+| `OWNER_SECRET`, `AGENT_SECRET`, `SHOP_SECRET` | `app/.env` | Testnet-only keys, never committed |
+| `PORT`, `WEB_PORT` | shell, optional | Other ports for the API and the interface |
+
+### Contract tests and build
+
+`npm start` deploys the prebuilt `contracts/ribbon/ribbon.wasm`. It is byte-for-byte the code of the live contract above (SHA-256 `74d30354afd1f4f34ddac4dcc512b3e6f3852161d15029211ac661c00a194511`). To test or rebuild it you need Rust 1.84+, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) 30+ for the build:
+
+```bash
+cargo test
+rustup target add wasm32v1-none
+stellar contract build --optimize=false     # target/wasm32v1-none/release/ribbon.wasm
+```
+
+`scripts/deploy-testnet.sh` does the same deployment with the Stellar CLI.
 
 ## Try the demo
 
-1. Type a request in **Ask the agent** (for example "shop my whole gift list"); or pick a person and a gift and press **Agent buys this gift**: a real USDC transfer from the contract to the merchant, with a link to the transaction.
+1. Type a request in **Ask the agent** (for example "shop my whole gift list", needs the Gemini key); or pick a person and a gift and press **Agent buys this gift**: a real USDC transfer from the contract to the merchant, with a link to the transaction.
 2. Take one person's gifts above $45 in total: that gift waits in **Waiting for your OK** until you approve or reject it.
 3. Press **Simulate a hijacked agent**: four attacks (overspend, unknown person, a $500 gift, a payment to the agent's own address) are sent to the real contract and refused with its error codes.
 4. **Return** a gift: the merchant refunds and the envelope is free again.
