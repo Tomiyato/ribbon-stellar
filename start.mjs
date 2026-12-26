@@ -19,12 +19,17 @@ const stop = (msg) => {
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 12)) stop(`Ribbon needs Node 22.12 or newer, this is ${process.versions.node}.`);
 
-const portFree = (port) =>
+// A program may listen on localhost only, over IPv4 or IPv6, so all three are tried.
+const canListen = (port, host) =>
   new Promise((done) => {
     const s = createServer();
-    s.once("error", () => done(false));
-    s.listen(Number(port), () => s.close(() => done(true)));
+    s.once("error", (e) => done(e.code === "EADDRNOTAVAIL" || e.code === "EAFNOSUPPORT")); // no IPv6 here
+    s.listen(Number(port), host, () => s.close(() => done(true)));
   });
+const portFree = async (port) => {
+  for (const host of [undefined, "127.0.0.1", "::1"]) if (!(await canListen(port, host))) return false;
+  return true;
+};
 for (const [name, port] of [["PORT", API_PORT], ["WEB_PORT", WEB_PORT]]) {
   if (!(await portFree(port))) stop(`Port ${port} is already in use. Close that program or set ${name} to another port.`);
 }
