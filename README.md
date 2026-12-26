@@ -111,6 +111,8 @@ stellar contract build --optimize=false     # target/wasm32v1-none/release/ribbo
 
 ## Demo video
 
+Watch it on YouTube (2:35): https://youtu.be/EoCTcE6GwQE
+
 `app/scripts/video/record.mjs` drives the real app in headless Chrome (real testnet transactions) and writes `demo/ribbon-demo.webm`; `check.mjs` extracts sample frames. Run it against a freshly deployed contract.
 
 ## Status

@@ -14,7 +14,7 @@ An AI gift shopper that cannot overspend: a Soroban contract holds the money in 
 
 - Repository: https://github.com/Tomiyato/ribbon-stellar
 - Contract (Stellar testnet): https://stellar.expert/explorer/testnet/contract/CCVO7WMFUH5X36TLRL3YUOWB7BRFKGS3M472SK4TPWILBCT4MWVSHTTD
-- Demo video: ADD YOUR VIDEO LINK
+- Demo video: https://youtu.be/EoCTcE6GwQE
 
 ## Tags
 
